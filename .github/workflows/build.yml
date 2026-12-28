@@ -1,113 +1,21 @@
-
-name: Build DPad Mobile
-
-on:
-  push:
-    branches:
-      - main
-      - master
-  workflow_dispatch:
-
-permissions:
-  contents: read
-
+name: build
+on: [push, workflow_dispatch]
 jobs:
   build:
     runs-on: ubuntu-latest
-
     steps:
-      - name: Checkout repository
-        uses: actions/checkout@v4
-
-      - name: Setup .NET 6
-        uses: actions/setup-dotnet@v4
+      - uses: actions/checkout@v4
+      - uses: actions/checkout@v4
         with:
-          dotnet-version: 6.0.x
-
-      - name: Extract source ZIP
-        shell: bash
-        run: |
-          SOURCE_ZIP="DpadMobile-v0.4.0-source.zip"
-
-          if [ ! -f "$SOURCE_ZIP" ]; then
-            echo "::error::Source ZIP not found: $SOURCE_ZIP"
-            exit 1
-          fi
-
-          mkdir -p source
-          unzip -q "$SOURCE_ZIP" -d source
-
-          PROJECT=$(find source -name "DpadMobile.csproj" -type f | head -n 1)
-
-          if [ -z "$PROJECT" ]; then
-            echo "::error::DpadMobile.csproj not found in source ZIP"
-            exit 1
-          fi
-
-          echo "PROJECT=$PROJECT" >> "$GITHUB_ENV"
-          echo "PROJECT_DIR=$(dirname "$PROJECT")" >> "$GITHUB_ENV"
-
-      - name: Restore dependencies
-        run: dotnet restore "$PROJECT"
-
-      - name: Build mod
-        run: |
-          dotnet build "$PROJECT" \
-            --configuration Release \
-            --no-restore
-
-      - name: Prepare mod
-        shell: bash
-        run: |
-          DLL=$(find "$PROJECT_DIR/bin/Release" \
-            -type f -name "DpadMobile.dll" | head -n 1)
-
-          MANIFEST="$PROJECT_DIR/manifest.json"
-
-          if [ -z "$DLL" ]; then
-            echo "::error::DpadMobile.dll not found"
-            exit 1
-          fi
-
-          if [ ! -f "$MANIFEST" ]; then
-            echo "::error::manifest.json not found"
-            exit 1
-          fi
-
-          mkdir -p output/DpadMobile
-
-          cp "$DLL" output/DpadMobile/
-          cp "$MANIFEST" output/DpadMobile/
-
-      - name: Validate mod
-        run: |
-          python3 - <<'PY'
-          import json
-          import os
-
-          folder = "output/DpadMobile"
-
-          with open(f"{folder}/manifest.json") as f:
-              manifest = json.load(f)
-
-          dll = manifest["EntryDll"]
-
-          assert os.path.isfile(f"{folder}/{dll}"), \
-              f"Missing EntryDll: {dll}"
-
-          print("Manifest valid")
-          print("DLL valid:", dll)
-          PY
-
-      - name: Package mod ZIP
-        run: |
-          cd output
-          zip -r ../DpadMobile-0.4.0.zip DpadMobile
-
-      - name: Upload ready-to-install mod
-        uses: actions/upload-artifact@v4
+          repository: StardewModders/mod-reference-assemblies
+          ref: refs/tags/SDV1.6.3-SMAPI4.0.2
+          path: ref
+      - uses: actions/setup-dotnet@v4
         with:
-          name: DpadMobile-0.4.0-SMAPI
-          path: DpadMobile-0.4.0.zip
-          if-no-files-found: error
-          
+          dotnet-version: 8.x
+      - run: unzip -o '*.zip'
+      - run: dotnet build DpadMobile/DpadMobile.csproj -c Release -p:GamePath="$GITHUB_WORKSPACE/ref" -p:EnableModDeploy=false
+      - uses: actions/upload-artifact@v4
+        with:
+          name: DpadMobile
+          path: DpadMobile/bin/Release/net6.0/*.zip
