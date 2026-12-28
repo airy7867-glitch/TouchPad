@@ -16,7 +16,7 @@ jobs:
     runs-on: ubuntu-latest
 
     steps:
-      - name: Checkout source
+      - name: Checkout repository
         uses: actions/checkout@v4
 
       - name: Setup .NET 6
@@ -24,62 +24,68 @@ jobs:
         with:
           dotnet-version: 6.0.x
 
-      - name: Find project
-        id: project
+      - name: Extract source ZIP
         shell: bash
         run: |
-          PROJECT=$(find . -type f -name "DpadMobile.csproj" \
-            -not -path "./.git/*" | head -n 1)
+          SOURCE_ZIP="DpadMobile-v0.4.0-source.zip"
 
-          if [ -z "$PROJECT" ]; then
-            echo "::error::DpadMobile.csproj not found!"
-            find . -maxdepth 4 -type f
+          if [ ! -f "$SOURCE_ZIP" ]; then
+            echo "::error::Source ZIP not found: $SOURCE_ZIP"
             exit 1
           fi
 
-          echo "Found project: $PROJECT"
-          echo "path=$PROJECT" >> "$GITHUB_OUTPUT"
-          echo "dir=$(dirname "$PROJECT")" >> "$GITHUB_OUTPUT"
+          mkdir -p source
+          unzip -q "$SOURCE_ZIP" -d source
+
+          PROJECT=$(find source -name "DpadMobile.csproj" -type f | head -n 1)
+
+          if [ -z "$PROJECT" ]; then
+            echo "::error::DpadMobile.csproj not found in source ZIP"
+            exit 1
+          fi
+
+          echo "PROJECT=$PROJECT" >> "$GITHUB_ENV"
+          echo "PROJECT_DIR=$(dirname "$PROJECT")" >> "$GITHUB_ENV"
 
       - name: Restore dependencies
-        run: dotnet restore "${{ steps.project.outputs.path }}"
+        run: dotnet restore "$PROJECT"
 
       - name: Build mod
         run: |
-          dotnet build "${{ steps.project.outputs.path }}" \
+          dotnet build "$PROJECT" \
             --configuration Release \
             --no-restore
 
-      - name: Prepare SMAPI package
+      - name: Prepare mod
         shell: bash
         run: |
-          PROJECT_DIR="${{ steps.project.outputs.dir }}"
-
           DLL=$(find "$PROJECT_DIR/bin/Release" \
             -type f -name "DpadMobile.dll" | head -n 1)
 
+          MANIFEST="$PROJECT_DIR/manifest.json"
+
           if [ -z "$DLL" ]; then
-            echo "::error::DpadMobile.dll not found after build!"
+            echo "::error::DpadMobile.dll not found"
             exit 1
           fi
 
-          if [ ! -f "$PROJECT_DIR/manifest.json" ]; then
-            echo "::error::manifest.json not found!"
+          if [ ! -f "$MANIFEST" ]; then
+            echo "::error::manifest.json not found"
             exit 1
           fi
 
-          mkdir -p package/DpadMobile
+          mkdir -p output/DpadMobile
 
-          cp "$PROJECT_DIR/manifest.json" package/DpadMobile/
-          cp "$DLL" package/DpadMobile/
+          cp "$DLL" output/DpadMobile/
+          cp "$MANIFEST" output/DpadMobile/
 
-      - name: Validate package
+      - name: Validate mod
         run: |
           python3 - <<'PY'
           import json
           import os
 
-          folder = "package/DpadMobile"
+          folder = "output/DpadMobile"
 
           with open(f"{folder}/manifest.json") as f:
               manifest = json.load(f)
@@ -87,22 +93,21 @@ jobs:
           dll = manifest["EntryDll"]
 
           assert os.path.isfile(f"{folder}/{dll}"), \
-              f"Missing DLL: {dll}"
+              f"Missing EntryDll: {dll}"
 
-          print("Manifest: VALID")
-          print("Entry DLL:", dll)
-          print("Package: VALID")
+          print("Manifest valid")
+          print("DLL valid:", dll)
           PY
 
-      - name: Create ZIP
+      - name: Package mod ZIP
         run: |
-          cd package
+          cd output
           zip -r ../DpadMobile-0.4.0.zip DpadMobile
 
-      - name: Upload artifact
+      - name: Upload ready-to-install mod
         uses: actions/upload-artifact@v4
         with:
-          name: DpadMobile-0.4.0
+          name: DpadMobile-0.4.0-SMAPI
           path: DpadMobile-0.4.0.zip
           if-no-files-found: error
           
