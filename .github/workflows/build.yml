@@ -1,3 +1,4 @@
+
 name: Build DpadMobile
 
 on:
@@ -36,4 +37,3 @@ jobs:
         uses: Pathoschild/SMAPI-ModBuildWorkflow/upload-release-artifacts@v1
         with:
           path: source/_releases
-          
