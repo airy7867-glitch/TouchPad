@@ -24,43 +24,82 @@ jobs:
         with:
           dotnet-version: 6.0.x
 
+      - name: Find project
+        id: project
+        shell: bash
+        run: |
+          PROJECT=$(find . -type f -name "DpadMobile.csproj" \
+            -not -path "./.git/*" | head -n 1)
+
+          if [ -z "$PROJECT" ]; then
+            echo "::error::DpadMobile.csproj not found!"
+            find . -maxdepth 4 -type f
+            exit 1
+          fi
+
+          echo "Found project: $PROJECT"
+          echo "path=$PROJECT" >> "$GITHUB_OUTPUT"
+          echo "dir=$(dirname "$PROJECT")" >> "$GITHUB_OUTPUT"
+
       - name: Restore dependencies
-        run: dotnet restore DpadMobile/DpadMobile.csproj
+        run: dotnet restore "${{ steps.project.outputs.path }}"
 
       - name: Build mod
         run: |
-          dotnet build DpadMobile/DpadMobile.csproj \
+          dotnet build "${{ steps.project.outputs.path }}" \
             --configuration Release \
             --no-restore
 
-      - name: Prepare mod package
+      - name: Prepare SMAPI package
+        shell: bash
         run: |
+          PROJECT_DIR="${{ steps.project.outputs.dir }}"
+
+          DLL=$(find "$PROJECT_DIR/bin/Release" \
+            -type f -name "DpadMobile.dll" | head -n 1)
+
+          if [ -z "$DLL" ]; then
+            echo "::error::DpadMobile.dll not found after build!"
+            exit 1
+          fi
+
+          if [ ! -f "$PROJECT_DIR/manifest.json" ]; then
+            echo "::error::manifest.json not found!"
+            exit 1
+          fi
+
           mkdir -p package/DpadMobile
 
-          cp DpadMobile/manifest.json package/DpadMobile/
+          cp "$PROJECT_DIR/manifest.json" package/DpadMobile/
+          cp "$DLL" package/DpadMobile/
 
-          cp DpadMobile/bin/Release/net6.0/DpadMobile.dll \
-            package/DpadMobile/
-
-      - name: Validate mod package
+      - name: Validate package
         run: |
-          test -f package/DpadMobile/manifest.json
-          test -f package/DpadMobile/DpadMobile.dll
-
-          python3 -c "
+          python3 - <<'PY'
           import json
-          with open('package/DpadMobile/manifest.json') as f:
-              manifest = json.load(f)
-          assert manifest['EntryDll'] == 'DpadMobile.dll'
-          print('Manifest validation passed')
-          "
+          import os
 
-      - name: Create SMAPI mod ZIP
+          folder = "package/DpadMobile"
+
+          with open(f"{folder}/manifest.json") as f:
+              manifest = json.load(f)
+
+          dll = manifest["EntryDll"]
+
+          assert os.path.isfile(f"{folder}/{dll}"), \
+              f"Missing DLL: {dll}"
+
+          print("Manifest: VALID")
+          print("Entry DLL:", dll)
+          print("Package: VALID")
+          PY
+
+      - name: Create ZIP
         run: |
           cd package
           zip -r ../DpadMobile-0.4.0.zip DpadMobile
 
-      - name: Upload build artifact
+      - name: Upload artifact
         uses: actions/upload-artifact@v4
         with:
           name: DpadMobile-0.4.0
