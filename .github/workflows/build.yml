@@ -1,5 +1,5 @@
 
-name: Build DpadMobile
+name: Build DpadMobile 0.3.0
 
 on:
   workflow_dispatch:
@@ -16,24 +16,17 @@ jobs:
       - uses: actions/checkout@v4
 
       - name: Extract source
-        run: |
-          unzip -q DpadMobile-source.zip -d source
-          mkdir -p source/_releases
-          cat > source/Directory.Build.props <<'EOF'
-          <Project>
-            <PropertyGroup>
-              <ModZipPath>$(MSBuildThisFileDirectory)_releases</ModZipPath>
-              <Version>0.2.0</Version>
-            </PropertyGroup>
-          </Project>
-          EOF
+        run: unzip -q DpadMobile-v0.3.0-source.zip -d source
 
-      - uses: Pathoschild/SMAPI-ModBuildWorkflow/add-build-environment@v1
+      - name: Setup SMAPI build environment
+        uses: Pathoschild/SMAPI-ModBuildWorkflow/add-build-environment@v1
 
-      - name: Build
+      - name: Build mod
         run: dotnet build source/DpadMobile/DpadMobile.csproj -c Release
 
-      - name: Upload
-        uses: Pathoschild/SMAPI-ModBuildWorkflow/upload-release-artifacts@v1
+      - name: Upload artifact
+        uses: actions/upload-artifact@v4
         with:
-          path: source/_releases
+          name: DpadMobile-v0.3.0
+          path: source/DpadMobile/bin/Release/net6.0/
+          if-no-files-found: error
