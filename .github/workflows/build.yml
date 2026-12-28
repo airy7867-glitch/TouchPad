@@ -1,19 +1,39 @@
-name: build
-on: [push, workflow_dispatch]
+name: Build DpadMobile
+
+on:
+  workflow_dispatch:
+  push:
+    paths:
+      - "*.zip"
+      - ".github/workflows/build.yml"
+
 jobs:
   build:
     runs-on: ubuntu-latest
+
     steps:
       - uses: actions/checkout@v4
-      - uses: actions/checkout@v4
+
+      - name: Extract source
+        run: |
+          unzip -q DpadMobile-source.zip -d source
+          mkdir -p source/_releases
+          cat > source/Directory.Build.props <<'EOF'
+          <Project>
+            <PropertyGroup>
+              <ModZipPath>$(MSBuildThisFileDirectory)_releases</ModZipPath>
+              <Version>0.2.0</Version>
+            </PropertyGroup>
+          </Project>
+          EOF
+
+      - uses: Pathoschild/SMAPI-ModBuildWorkflow/add-build-environment@v1
+
+      - name: Build
+        run: dotnet build source/DpadMobile/DpadMobile.csproj -c Release
+
+      - name: Upload
+        uses: Pathoschild/SMAPI-ModBuildWorkflow/upload-release-artifacts@v1
         with:
-          repository: StardewModders/mod-reference-assemblies
-          path: ref
-      - uses: actions/setup-dotnet@v4
-        with:
-          dotnet-version: 8.0.x
-      - run: unzip -o '*.zip' && dotnet build TouchPad -c Release -p:GamePath=$PWD/ref -p:EnableModDeploy=false
-      - uses: actions/upload-artifact@v4
-        with:
-          name: TouchPad
-          path: TouchPad/bin/Release/net6.0/*.zip
+          path: source/_releases
+          
