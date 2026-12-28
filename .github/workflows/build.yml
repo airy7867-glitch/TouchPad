@@ -1,20 +1,19 @@
-name: Build
+name: build
 on: [push, workflow_dispatch]
 jobs:
   build:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v5
-      - uses: actions/checkout@v5
+      - uses: actions/checkout@v4
+      - uses: actions/checkout@v4
         with:
           repository: StardewModders/mod-reference-assemblies
-          path: refs
-      - uses: actions/setup-dotnet@v5
+          path: ref
+      - uses: actions/setup-dotnet@v4
         with:
           dotnet-version: 8.0.x
-      - run: unzip TouchPad-source.zip
-      - run: dotnet build TouchPad/TouchPad.csproj -c Release -p:GamePath="$PWD/refs" -p:GameModsPath="$PWD/out" -p:EnableModZip=false
-      - uses: actions/upload-artifact@v5
+      - run: unzip -o '*.zip' && dotnet build TouchPad -c Release -p:GamePath=$PWD/ref -p:EnableModDeploy=false
+      - uses: actions/upload-artifact@v4
         with:
           name: TouchPad
-          path: out
+          path: TouchPad/bin/Release/net6.0/*.zip
