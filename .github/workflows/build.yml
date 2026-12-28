@@ -1,32 +1,69 @@
 
-name: Build DpadMobile 0.3.0
+name: Build DPad Mobile
 
 on:
-  workflow_dispatch:
   push:
-    paths:
-      - "*.zip"
-      - ".github/workflows/build.yml"
+    branches:
+      - main
+      - master
+  workflow_dispatch:
+
+permissions:
+  contents: read
 
 jobs:
   build:
     runs-on: ubuntu-latest
 
     steps:
-      - uses: actions/checkout@v4
+      - name: Checkout source
+        uses: actions/checkout@v4
 
-      - name: Extract source
-        run: unzip -q DpadMobile-v0.3.0-source.zip -d source
+      - name: Setup .NET 6
+        uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: 6.0.x
 
-      - name: Setup SMAPI build environment
-        uses: Pathoschild/SMAPI-ModBuildWorkflow/add-build-environment@v1
+      - name: Restore dependencies
+        run: dotnet restore DpadMobile/DpadMobile.csproj
 
       - name: Build mod
-        run: dotnet build source/DpadMobile/DpadMobile.csproj -c Release
+        run: |
+          dotnet build DpadMobile/DpadMobile.csproj \
+            --configuration Release \
+            --no-restore
 
-      - name: Upload artifact
+      - name: Prepare mod package
+        run: |
+          mkdir -p package/DpadMobile
+
+          cp DpadMobile/manifest.json package/DpadMobile/
+
+          cp DpadMobile/bin/Release/net6.0/DpadMobile.dll \
+            package/DpadMobile/
+
+      - name: Validate mod package
+        run: |
+          test -f package/DpadMobile/manifest.json
+          test -f package/DpadMobile/DpadMobile.dll
+
+          python3 -c "
+          import json
+          with open('package/DpadMobile/manifest.json') as f:
+              manifest = json.load(f)
+          assert manifest['EntryDll'] == 'DpadMobile.dll'
+          print('Manifest validation passed')
+          "
+
+      - name: Create SMAPI mod ZIP
+        run: |
+          cd package
+          zip -r ../DpadMobile-0.4.0.zip DpadMobile
+
+      - name: Upload build artifact
         uses: actions/upload-artifact@v4
         with:
-          name: DpadMobile-v0.3.0
-          path: source/DpadMobile/bin/Release/net6.0/
+          name: DpadMobile-0.4.0
+          path: DpadMobile-0.4.0.zip
           if-no-files-found: error
+          
