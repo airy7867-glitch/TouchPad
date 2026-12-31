@@ -1,21 +1,33 @@
-name: build
-on: [push, workflow_dispatch]
+
+name: Build CustomHudButton
+
+on:
+  workflow_dispatch:
+  push:
+    paths:
+      - "*.zip"
+      - ".github/workflows/build.yml"
+
 jobs:
   build:
     runs-on: ubuntu-latest
+
     steps:
       - uses: actions/checkout@v4
-      - uses: actions/checkout@v4
+
+      - name: Extract source
+        run: unzip -q "CustomHudButton_1.0_source (1).zip" -d source
+
+      - name: Setup SMAPI
+        uses: Pathoschild/SMAPI-ModBuildWorkflow/add-build-environment@v1
+
+      - name: Build mod
+        run: dotnet build source/CustomHudButton/CustomHudButton.csproj -c Release
+
+      - name: Upload mod
+        uses: actions/upload-artifact@v4
         with:
-          repository: StardewModders/mod-reference-assemblies
-          ref: refs/tags/SDV1.6.3-SMAPI4.0.2
-          path: ref
-      - uses: actions/setup-dotnet@v4
-        with:
-          dotnet-version: 8.x
-      - run: unzip -o '*.zip'
-      - run: dotnet build DpadMobile/DpadMobile.csproj -c Release -p:GamePath="$GITHUB_WORKSPACE/ref" -p:EnableModDeploy=false
-      - uses: actions/upload-artifact@v4
-        with:
-          name: DpadMobile
-          path: DpadMobile/bin/Release/net6.0/*.zip
+          name: CustomHudButton-v1.0.0
+          path: source/CustomHudButton/bin/Release/net6.0/*.zip
+          if-no-files-found: error
+          
